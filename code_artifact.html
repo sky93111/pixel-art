@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>픽셀아트 놀이터 - 자유 도안 픽셀아트</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 초등학생 친화적 한글 폰트 설정 (시스템 폰트 우선 + 깔끔한 폴백) */
+    body {
+      font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", sans-serif;
+      background: linear-gradient(135deg, #f0f9ff 0%, #fef9c3 50%, #fdf2f8 100%);
+      min-height: 100vh;
+      overscroll-behavior: none;
+    }
+
+    /* 캔버스 터치 드래그 시 스크롤/확대 방지 및 픽셀 선명도 유지 */
+    #pixelCanvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      image-rendering: pixelated;
+      cursor: crosshair;
+    }
+
+    /* 버튼 클릭감 */
+    .tool-btn {
+      transition: transform 0.1s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .tool-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 색상 스와치 선택 효과 */
+    .color-swatch {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .color-swatch:hover {
+      transform: scale(1.12);
+      z-index: 10;
+    }
+    .color-swatch.active {
+      transform: scale(1.15);
+      box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #3b82f6;
+      z-index: 20;
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+
+    /* 인쇄 전용 스타일: 작품과 제목만 깔끔하게 출력 */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0;
+        padding: 0;
+      }
+      #appContainer, #modalBackdrop, #toastContainer {
+        display: none !important;
+      }
+      #printArea {
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 95vh;
+        padding: 24px;
+        text-align: center;
+      }
+      #printImage {
+        width: 15cm;
+        height: 15cm;
+        max-width: 90vw;
+        max-height: 75vh;
+        object-fit: contain;
+        border: 3px solid #334155;
+        border-radius: 12px;
+        image-rendering: pixelated;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 select-none">
+
+  <!-- 메인 앱 컨테이너 (넓은 화면에서 백도화지를 최대 700px까지 시원하게 표시) -->
+  <div id="appContainer" class="max-w-[1440px] mx-auto px-3 py-3 sm:px-5 sm:py-4 flex flex-col gap-3">
+
+    <!-- 상단 헤더: 타이틀 + 작품 이름 입력 + 저장/인쇄 -->
+    <header class="bg-white/90 backdrop-blur-md rounded-2xl shadow-sm border border-sky-100 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- 로고 및 제목 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shadow-sm text-white text-xl">
+          🎨
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-800 tracking-tight leading-tight">
+            픽셀아트 놀이터
+          </h1>
+          <p class="text-xs text-slate-500 font-medium">자유 도안에 점을 찍어 나만의 그림을 그려요!</p>
+        </div>
+      </div>
+
+      <!-- 작품 이름 입력 및 저장/인쇄 버튼 -->
+      <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
+        <div class="relative flex-1 min-w-[180px] max-w-xs">
+          <input
+            id="artworkTitle"
+            type="text"
+            maxlength="40"
+            placeholder="작품 이름 (예: 김민수 - 우주선)"
+            class="w-full px-3.5 py-2 text-sm bg-slate-50 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-sky-400 focus:bg-white transition select-text"
+          />
+        </div>
+
+        <label class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 px-3 py-2 rounded-xl cursor-pointer hover:bg-slate-200 transition">
+          <input id="exportGridCheckbox" type="checkbox" class="w-4 h-4 accent-sky-500 rounded cursor-pointer" />
+          <span>저장 시 격자선</span>
+        </label>
+
+        <button
+          id="btnExportPng"
+          type="button"
+          class="tool-btn flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold rounded-xl shadow-sm"
+        >
+          <span>💾</span>
+          <span>이미지로 저장 (PNG)</span>
+        </button>
+
+        <button
+          id="btnPrint"
+          type="button"
+          class="tool-btn flex items-center gap-1.5 px-3.5 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-bold rounded-xl shadow-sm"
+        >
+          <span>🖨️</span>
+          <span>인쇄하기</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 작업 영역 (3단 레이아웃: 왼쪽 도구 / 가운데 대형 백도화지 / 오른쪽 색상 팔레트) -->
+    <main class="grid grid-cols-1 lg:grid-cols-[235px_minmax(0,1fr)_235px] xl:grid-cols-[255px_minmax(0,1fr)_255px] gap-3 items-start">
+
+      <!-- 왼쪽 패널: 그리기 도구 모음 -->
+      <section class="bg-white/90 backdrop-blur-md rounded-2xl shadow-sm border border-sky-100 p-3.5 flex flex-col gap-3">
+        <h2 class="text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
+          <span>🛠️</span> 도구 상자
+        </h2>
+
+        <!-- 주요 그리기 도구 (2열 그리드) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
+          <button id="toolPencil" data-tool="pencil" type="button"
+            class="tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-sky-500 text-white border-sky-600 shadow-sm">
+            <span class="text-xl">✏️</span>
+            <span>연필</span>
+          </button>
+
+          <button id="toolEraser" data-tool="eraser" type="button"
+            class="tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100">
+            <span class="text-xl">🧽</span>
+            <span>지우개</span>
+          </button>
+
+          <button id="toolBucket" data-tool="bucket" type="button"
+            class="tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100">
+            <span class="text-xl">🪣</span>
+            <span>채우기</span>
+          </button>
+
+          <button id="toolEyedropper" data-tool="eyedropper" type="button"
+            class="tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100">
+            <span class="text-xl">💧</span>
+            <span>색 뽑기</span>
+          </button>
+        </div>
+
+        <!-- 보조 기능: 좌우 대칭 & 격자선 -->
+        <div class="flex flex-col gap-2 pt-2 border-t border-slate-100">
+          <button id="btnMirror" type="button"
+            class="tool-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-purple-50 font-bold text-sm text-slate-700">
+      <!-- 가운데 패널: 대형 자유 도안 캔버스 -->
+      <section class="flex flex-col items-center gap-3 w-full min-w-0">
+        <!-- 캔버스 상단 컨트롤 바: 도안 크기 & 확대/축소 & 선택형 밑그림 -->
+        <div class="w-full bg-white/90 backdrop-blur-md rounded-2xl shadow-sm border border-sky-100 p-3 flex flex-col gap-2.5">
+          <!-- 1줄: 격자 크기 선택 (8x8 ~ 64x64 초고수) -->
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-extrabold text-slate-600 mr-0.5">📐 칸 크기:</span>
+              <button data-size="8" type="button" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50">8×8 쉬움</button>
+              <button data-size="16" type="button" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-sky-500 bg-sky-500 text-white shadow-sm">16×16 보통</button>
+              <button data-size="24" type="button" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50">24×24 도전</button>
+              <button data-size="32" type="button" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50">32×32 고수</button>
+              <button data-size="64" type="button" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50">64×64 초고수</button>
+            </div>
+
+            <!-- 확대/축소 컨트롤 (64x64 등 정밀 작업용) -->
+            <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              <span class="text-xs font-extrabold text-slate-600 px-1.5">🔍 확대:</span>
+              <button data-zoom="1" type="button" class="zoom-btn px-2 py-1 rounded-lg text-xs font-bold bg-sky-500 text-white shadow-xs">100%</button>
+              <button data-zoom="1.5" type="button" class="zoom-btn px-2 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">150%</button>
+              <button data-zoom="2" type="button" class="zoom-btn px-2 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">200%</button>
+            </div>
+          </div>
+
+          <!-- 2줄: 선택형 흐릿한 밑그림 & 진하기 조절 -->
+          <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-100">
+            <div class="flex items-center gap-2 flex-wrap">
+              <label for="guideSelect" class="text-xs font-extrabold text-slate-600">👻 밑그림:</label>
+              <select id="guideSelect"
+                class="text-xs font-bold bg-slate-50 border-2 border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:border-sky-400 cursor-pointer">
+                <option value="none" selected>없음 (자유 도안)</option>
+                <optgroup label="⚡ 포켓몬스터 도안 (32×32 추천)">
+                  <option value="pikachu">⚡ 피카츄</option>
+                  <option value="lapras">🌊 라프라스</option>
+                  <option value="gengar">😈 팬텀</option>
+                </optgroup>
+                <optgroup label="🎨 기본 도안">
+                  <option value="heart">❤️ 하트</option>
+                  <option value="star">⭐ 별</option>
+                  <option value="smile">😊 웃는 얼굴</option>
+                  <option value="cat">🐱 고양이</option>
+                  <option value="rocket">🚀 로켓</option>
+                </optgroup>
+              </select>
+
+              <!-- 밑그림 진하기 조절 (밑그림 선택 시 표시) -->
+              <div id="guideOpacityGroup" class="hidden items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                <span class="text-[11px] font-bold text-slate-500 px-1">진하기:</span>
+                <button data-opacity="0.22" type="button" class="opacity-btn px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-600 hover:bg-white">흐리게</button>
+                <button data-opacity="0.42" type="button" class="opacity-btn px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-500 text-white shadow-xs">보통</button>
+                <button data-opacity="0.65" type="button" class="opacity-btn px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-600 hover:bg-white">진하게</button>
+              </div>
+            </div>
+
+            <!-- 포켓몬 도안 선택 시 작은 캔버스 안내 배지 + 원클릭 크기 맞추기 -->
+            <div id="pokemonSizeHint" class="hidden items-center gap-2 bg-amber-50 border border-amber-300 text-amber-900 px-2.5 py-1 rounded-xl text-xs font-bold">
+              <span>💡 32×32(고수) 크기에서 가장 잘 보여요!</span>
+              <button id="btnFitPokemonSize" type="button"
+                class="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-xs transition">
+                32×32로 맞추기
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 대형 백도화지 캔버스 뷰어 (확대 시 스크롤 지원, 데스크톱 최대 700px 정사각형) -->
+        <div class="w-full flex justify-center">
+          <div id="canvasWrapper"
+            class="relative w-full max-w-[700px] aspect-square bg-white rounded-2xl shadow-md border-4 border-sky-200 p-2 flex items-center justify-center overflow-hidden">
+            <div id="canvasViewport" class="w-full h-full overflow-auto rounded-xl bg-slate-50 flex items-start justify-start">
+              <div id="canvasZoomContainer" class="relative mx-auto my-auto flex-shrink-0">
+                <canvas id="pixelCanvas" class="block bg-white rounded-lg shadow-xs"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 오른쪽 패널: 색상 팔레트 -->
+      <section class="bg-white/90 backdrop-blur-md rounded-2xl shadow-sm border border-sky-100 p-3.5 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
+            <span>🌈</span> 색상 팔레트
+          </h2>
+          <!-- 현재 선택된 색상 미리보기 -->
+          <div class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-full">
+            <span class="text-xs font-bold text-slate-600">현재 색</span>
+            <div id="activeColorPreview" class="w-5 h-5 rounded-full border-2 border-white shadow-sm" style="background-color: #ef4444;"></div>
+          </div>
+        </div>
+
+        <!-- 24가지 초등학생 친화적 기본 색상 -->
+        <div id="paletteGrid" class="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-4 gap-2.5 p-1">
+          <!-- JS로 동적 생성 -->
+        </div>
+
+        <!-- 직접 색 고르기 -->
+        <div class="pt-2 border-t border-slate-100 flex flex-col gap-2">
+          <label for="customColorPicker"
+            class="tool-btn w-full flex items-center justify-between px-3 py-2 bg-gradient-to-r from-pink-50 via-yellow-50 to-sky-50 border-2 border-slate-200 hover:border-sky-300 rounded-xl cursor-pointer">
+            <span class="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
+              <span>🎨</span> 직접 색 고르기
+            </span>
+            <input id="customColorPicker" type="color" value="#ef4444"
+              class="w-8 h-7 rounded cursor-pointer border-0 bg-transparent p-0" />
+          </label>
+        </div>
+
+        <!-- 최근 고른 색 (최대 6개) -->
+        <div class="pt-2 border-t border-slate-100">
+          <p class="text-xs font-bold text-slate-500 mb-2">🕒 최근 직접 고른 색</p>
+          <div id="recentColorsContainer" class="flex items-center gap-2 min-h-[32px]">
+            <span class="text-xs text-slate-400">아직 직접 고른 색이 없어요</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 인쇄 전용 영역 (화면에서는 숨김, 인쇄 시에만 표시) -->
+  <div id="printArea" class="hidden">
+    <h1 id="printTitle" class="text-3xl font-extrabold text-slate-800 mb-4">나의 픽셀아트 작품</h1>
+    <img id="printImage" alt="픽셀아트 작품" />
+    <p class="mt-4 text-sm text-slate-500">픽셀아트 놀이터에서 만들었어요 🎨</p>
+  </div>
+
+  <!-- 친절한 확인 모달 (alert/confirm 대체) -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-3xl shadow-xl border-2 border-sky-100 max-w-sm w-full p-6 text-center transform transition-all">
+      <div id="modalIcon" class="text-4xl mb-2">🤔</div>
+      <h3 id="modalTitle" class="text-lg font-extrabold text-slate-800 mb-1.5">확인해 주세요</h3>
+      <p id="modalMessage" class="text-sm text-slate-600 mb-5 leading-relaxed">정말 진행할까요?</p>
+      <div class="flex gap-2.5 justify-center">
+        <button id="modalCancelBtn" type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">
+          취소
+        </button>
+        <button id="modalConfirmBtn" type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm shadow-sm transition">
+          확인
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * 픽셀아트 놀이터 (초등학생용 자유 도안 픽셀아트 스튜디오)
+     * - HTML5 Canvas 기반 60fps 부드러운 마우스/터치 드래그 지원
+     * - 연필, 지우개, 채우기(Flood Fill), 색 뽑기, 좌우 대칭, 실행 취소/다시 실행
+     * - 24색 팔레트 + 커스텀 컬러 + 최근 색상
+     * - 선택형 흐릿한 밑그림(기본값: 없음/자유 도안)
+     * - 고화질 1024x1024 PNG 저장 및 교실 전시용 인쇄 지원
+     */
+
+    // =========================================================================
+    // 1. 상수 및 기본 데이터 (28색 팔레트 & 기본/포켓몬스터 밑그림)
+    // =========================================================================
+    const PALETTE_COLORS = [
+      { name: '빨강', hex: '#ef4444' },
+      { name: '주황', hex: '#f97316' },
+      { name: '노랑', hex: '#facc15' },
+      { name: '피카츄노랑', hex: '#fde047' },
+      { name: '크림색', hex: '#fef3c7' },
+      { name: '연두', hex: '#84cc16' },
+      { name: '초록', hex: '#22c55e' },
+      { name: '민트', hex: '#14b8a6' },
+      { name: '라프라스하늘', hex: '#60a5fa' },
+      { name: '하늘', hex: '#38bdf8' },
+      { name: '파랑', hex: '#2563eb' },
+      { name: '남색', hex: '#1e3a8a' },
+      { name: '팬텀진보라', hex: '#5b21b6' },
+      { name: '보라', hex: '#7c3aed' },
+      { name: '연보라', hex: '#a78bfa' },
+      { name: '분홍', hex: '#f472b6' },
+      { name: '진분홍', hex: '#e11d48' },
+      { name: '살구', hex: '#fdba74' },
+      { name: '복숭아', hex: '#fecdd3' },
+      { name: '황토', hex: '#d97706' },
+      { name: '갈색', hex: '#78350f' },
+      { name: '하양', hex: '#ffffff' },
+      { name: '연회색', hex: '#e2e8f0' },
+      { name: '회색', hex: '#94a3b8' },
+      { name: '진회색', hex: '#475569' },
+      { name: '먹색', hex: '#1e293b' },
+      { name: '검정', hex: '#000000' },
+      { name: '밤색', hex: '#451a03' }
+    ];
+
+    const POKEMON_GUIDES = new Set(['pikachu', 'lapras', 'gengar']);
+
+    // 선택형 흐릿한 밑그림 템플릿 (16x16 기본 도안 + 32x32 포켓몬스터 도안)
+    const GUIDE_TEMPLATES = {
+      // ⚡ 피카츄 (32x32)
+      pikachu: [
+        '................................',
+        '....KKK..................KKK....',
+        '....KKKK................KKKK....',
+        '.....KKKK..............KKKK.....',
+        '.....KKYYK............KYYKK.....',
+        '......KYYYK..........KYYYK......',
+        '......KYYYYK........KYYYYK......',
+        '.......KYYYYKKKKKKKKYYYYK.......',
+        '.......KYYYYYYYYYYYYYYYYK.......',
+        '......KYYYYYYYYYYYYYYYYYYK......',
+        '.....KYYYYYYYYYYYYYYYYYYYYK.....',
+        '.....KYYYYYYYYYYYYYYYYYYYYK.....',
+        '.....KYYYKKYYYYYYYYYYKKYYYK.....',
+        '.....KYYKWKKYYYYYYYYKWKKYYK.....',
+        '.....KYYYKKYYYYKKYYYYKKYYYK.....',
+        '.....KYYRRYYYYYYYYYYYYRRYYK.....',
+        '.....KYYRRYYYKYKKYKYYYRRYYK.....',
+        '......KYYYYYYYKKKKYYYYYYYK......',
+        '.......KYYYYYYYYYYYYYYYYK.......',
+        '........KKYYYYYYYYYYYYKK...YYY..',
+        '.......KYYYYYYYYYYYYYYYYK.YYYY..',
+        '......KYYYYYYYYYYYYYYYYYKYYYY...',
+        '......KYYKYYYYYYYYYYYYKYYYYY....',
+        '......KYYKYYYYYYYYYYYYKYYYY.....',
+        '......KYYKYYYYYYYYYYYYKBBY......',
+        '.......KKYYYYYYYYYYYYYYBB.......',
+        '.......KYYYYYYYYYYYYYYYYK.......',
+        '........KYYYYYYYYYYYYYYK........',
+        '........KYYYYKK..KKYYYYK........',
+        '.......KKYYKK......KKYYKK.......',
+        '.......KKKK..........KKKK.......',
+        '................................'
+      ],
+      // 🌊 라프라스 (32x32)
+      lapras: [
+        '................................',
+        '................................',
+        '........KK......................',
+        '.......KCCK.....................',
+        '......KCCCCK....................',
+        '.....KCCCCCCK...................',
+        '....KCCKWWCCCK..................',
+        '...KCCCWWKCCCCK.................',
+        '...KCCCCCCCCCCK.................',
+        '...KCCCCKCCCCCK.................',
+        '....KKKKCCCCCK..................',
+        '........KCCCCK....KKK...........',
+        '........KCCMMK...KGGGK..........',
+        '........KCCMMK..KGGGGGK..KK.....',
+        '........KCCMMK.KGGGGGGGKGGGK....',
+        '........KCCMMKKGGGGGGGGGGGGK....',
+        '........KCCMMKGGGGGGGGGGGGGGK...',
+        '.......KCCMMMKGGGGGGGGGGGGGGGK..',
+        '.......KCCMMMKGGGGGGGGGGGGGGGK..',
+        '......KCCMMMMKGGGGGGGGGGGGGGGK..',
+        '......KCCMMMMMKKKKKKKKKKKKKKK...',
+        '.....KCCCCMMMMMCCCCCCCCCCCCCCK..',
+        '....KCCCCCCMMMMCCCCCCCCCCCCCCCK.',
+        '...KCCCCCCCCCCCCCCCCCCCCCCCCCCCK',
+        '..KCCCCCKKCCCCCCCCCCCCCKKCCCCCCK',
+        '..KCCCCK..KKKKKKKKKKKKK..KCCCCCK',
+        '...KKKK...................KKKKK.',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................'
+      ],
+      // 😈 팬텀 (32x32)
+      gengar: [
+        '................................',
+        '...KK......................KK...',
+        '...KVK....................KVK...',
+        '...KVVK........KK........KVVK...',
+        '...KVVVK......KVVK......KVVVK...',
+        '....KVVVK...KKVVVVKK...KVVVK....',
+        '....KVVVVKKKVVVVVVVVKKKVVVVK....',
+        '.....KVVVVVVVVVVVVVVVVVVVVK.....',
+        '.....KVVVVVVVVVVVVVVVVVVVVK.....',
+        '....KVVVVVVVVVVVVVVVVVVVVVVK....',
+        '....KVVVVVVVVVVVVVVVVVVVVVVK....',
+        '...KVVVVVVVVVVVVVVVVVVVVVVVVK...',
+        '...KVVVVKKVVVVVVVVVVVVKKVVVVK...',
+        '...KVVVVRRRKKVVVVVVKKRRRVVVVK...',
+        '...KVVVVRRRRRKKVVKKRRRRRVVVVK...',
+        '...KVVVVVRRWRRRVVRRRWRRVVVVVK...',
+        '...KVVVVVVRRRRVVVVRRRRVVVVVVK...',
+        '..KVVVVVVVVVVVVVVVVVVVVVVVVVVK..',
+        '..KVVVVVKKKKKKKKKKKKKKKKVVVVVK..',
+        '..KVVVVVKWWKWWKWWKWWKWWKVVVVVK..',
+        '..KVVVVVKKWWKWWKWWKWWKKVVVVVVK..',
+        '...KVVVVVVKKWWKWWKWWKKVVVVVVK...',
+        '...KVVVVVVVVKKKKKKKKVVVVVVVVK...',
+        '....KVVVVVVVVVVVVVVVVVVVVVVK....',
+        '....KVVVVVVVVVVVVVVVVVVVVVVK....',
+        '.....KVVVVVVVVVVVVVVVVVVVVK.....',
+        '......KVVVVVVKK..KKVVVVVVK......',
+        '......KVVVVVK......KVVVVVK......',
+        '......KVVVVK........KVVVVK......',
+        '......KKKKK..........KKKKK......',
+        '................................',
+        '................................'
+      ],
+      heart: [
+        '................',
+        '................',
+        '...RRR....RRR...',
+        '..RRRRR..RRRRR..',
+        '.RRRRRRRRRRRRRR.',
+        '.RRRRRRRRRRRRRR.',
+        '.RRRRRRRRRRRRRR.',
+        '..RRRRRRRRRRRR..',
+        '...RRRRRRRRRR...',
+        '....RRRRRRRR....',
+        '.....RRRRRR.....',
+        '......RRRR......',
+        '.......RR.......',
+        '................',
+        '................',
+        '................'
+      ],
+      star: [
+        '................',
+        '.......YY.......',
+        '.......YY.......',
+        '......YYYY......',
+        '......YYYY......',
+        '.YYYYYYYYYYYYYY.',
+        '..YYYYYYYYYYYY..',
+        '...YYYYYYYYYY...',
+        '....YYYYYYYY....',
+        '....YYYYYYYY....',
+        '...YYYY..YYYY...',
+        '...YYY....YYY...',
+        '..YY........YY..',
+        '................',
+        '................',
+        '................'
+      ],
+      smile: [
+        '................',
+        '.....YYYYYY.....',
+        '...YYYYYYYYYY...',
+        '..YYYYYYYYYYYY..',
+        '..YYYYYYYYYYYY..',
+        '.YYYYBYYYYBYYYY.',
+        '.YYYYBYYYYBYYYY.',
+        '.YYYYYYYYYYYYYY.',
+        '.YYYYYYYYYYYYYY.',
+        '.YYYBYYYYYYBYYY.',
+        '..YYYBYYYYBYYY..',
+        '..YYYYBBBBYYYY..',
+        '...YYYYYYYYYY...',
+        '.....YYYYYY.....',
+        '................',
+        '................'
+      ],
+      cat: [
+        '................',
+        '..GG........GG..',
+        '..GGG......GGG..',
+        '..GGGGGGGGGGGG..',
+        '..GGGGGGGGGGGG..',
+        '.GGGGGGGGGGGGGG.',
+        '.GGGBBGGGGBBGGG.',
+        '.GGGBBGGGGBBGGG.',
+        '.GGGGGGPPGGGGGG.',
+        '.GGGGGGGGGGGGGG.',
+        '..GGGGGBBGGGGG..',
+        '...GGGGGGGGGG...',
+        '....GGGGGGGG....',
+        '................',
+        '................',
+        '................'
+      ],
+      rocket: [
+        '.......RR.......',
+        '......RRRR......',
+        '.....RRRRRR.....',
+        '.....WWWWWW.....',
+        '....WWWWWWWW....',
+        '....WWBBBBWW....',
+        '....WWBBBBWW....',
+        '....WWWWWWWW....',
+        '...RWWWWWWWWR...',
+        '..RRWWWWWWWWRR..',
+        '..RRWWWWWWWWRR..',
+        '..R..WWWWWW..R..',
+        '.....OOYYOO.....',
+        '......OYYO......',
+        '.......YY.......',
+        '................'
+      ]
+    };
+
+    // 밑그림 색상 RGB 매핑 (진하기 state.guideOpacity와 결합하여 렌더링)
+    const GUIDE_RGB_MAP = {
+      R: '239, 68, 68',     // 빨강 (피카츄 볼, 팬텀 눈, 하트)
+      Y: '250, 204, 21',    // 노랑 (피카츄 몸, 별)
+      B: '120, 53, 15',     // 갈색 (피카츄 꼬리 포인트)
+      K: '15, 23, 42',      // 검정/외곽선
+      W: '255, 255, 255',   // 하양 (눈 반짝임, 팬텀 이빨)
+      C: '56, 189, 248',    // 하늘색 (라프라스 몸통)
+      M: '254, 243, 199',   // 크림색 (라프라스 배)
+      G: '100, 116, 139',   // 회색 (라프라스 등껍질, 고양이)
+      V: '109, 40, 217',    // 진보라 (팬텀 몸통)
+      P: '244, 114, 182',   // 분홍
+      O: '249, 115, 22'     // 주황
+    };
+
+    // =========================================================================
+    // 2. 애플리케이션 상태 관리
+    // =========================================================================
+    const state = {
+      gridSize: 16,             // 기본 16x16 자유 도안
+      pixels: [],               // 1차원 배열 (길이: gridSize * gridSize, 값은 hex 문자열 또는 null)
+      currentTool: 'pencil',    // 'pencil' | 'eraser' | 'bucket' | 'eyedropper'
+      currentColor: '#ef4444',  // 기본 빨강
+      showGrid: true,           // 격자선 표시 여부
+      mirrorMode: false,        // 좌우 대칭 모드
+      activeGuide: 'none',      // 선택형 흐릿한 밑그림 (기본값: none)
+      guideOpacity: 0.42,       // 밑그림 진하기 (0.22 흐리게 / 0.42 보통 / 0.65 진하게)
+      zoom: 1,                  // 캔버스 확대 배율 (1, 1.5, 2)
+      recentColors: [],         // 최근 직접 고른 색 (최대 6개)
+      history: [],              // Undo/Redo 히스토리 스택
+      historyIndex: -1,         // 현재 히스토리 인덱스
+      maxHistory: 50,           // 최대 50단계
+      isDrawing: false,         // 현재 드래그 그리기 중인지 여부
+      isRightClickErasing: false,
+      strokeChanged: false,     // 이번 스트로크에서 실제 변경이 있었는지
+      hoverCell: null           // 마우스/터치 호버 중인 셀 { x, y }
+    };
+
+    // =========================================================================
+    // 3. DOM 요소 참조
+    // =========================================================================
+    const canvas = document.getElementById('pixelCanvas');
+    const ctx = canvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+    const canvasViewport = document.getElementById('canvasViewport');
+    const canvasZoomContainer = document.getElementById('canvasZoomContainer');
+    const gridBadge = document.getElementById('gridBadge');
+    const btnUndo = document.getElementById('btnUndo');
+    const btnRedo = document.getElementById('btnRedo');
+    const btnClear = document.getElementById('btnClear');
+
+    const guideSelect = document.getElementById('guideSelect');
+    const guideOpacityGroup = document.getElementById('guideOpacityGroup');
+    const pokemonSizeHint = document.getElementById('pokemonSizeHint');
+    const btnFitPokemonSize = document.getElementById('btnFitPokemonSize');
+    const artworkTitleInput = document.getElementById('artworkTitle');
+    const exportGridCheckbox = document.getElementById('exportGridCheckbox');
+    const btnExportPng = document.getElementById('btnExportPng');
+    const btnPrint = document.getElementById('btnPrint');
+
+    // 모달 요소
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalIcon = document.getElementById('modalIcon');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalMessage = document.getElementById('modalMessage');
+    const modalCancelBtn = document.getElementById('modalCancelBtn');
+    const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+    let pendingModalAction = null;
+
+    // =========================================================================
+    // 4. 초기화 및 캔버스 리사이즈
+    // =========================================================================
+    function init() {
+      initPalette();
+      resetGrid(16, true);
+      resizeCanvas();
+      bindEvents();
+      updateUndoRedoButtons();
+    }
+
+    /** 격자 배열 초기화 */
+    function resetGrid(newSize, resetHistory = true) {
+      state.gridSize = newSize;
+      state.pixels = new Array(newSize * newSize).fill(null);
+      if (resetHistory) {
+        state.history = [state.pixels.slice()];
+        state.historyIndex = 0;
+      } else {
+        pushHistory();
+      }
+      updateSizeButtons();
+      updatePokemonHintVisibility();
+      updateUndoRedoButtons();
+      renderCanvas();
+    }
+
+    /** 캔버스 해상도를 컨테이너 크기 및 확대 배율에 맞춰 선명하게 조정 */
+    function resizeCanvas() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      // 패딩과 보더를 제외한 기본 표시 크기
+      const baseSize = Math.max(220, Math.floor(rect.width - 24));
+      const zoomedSize = Math.round(baseSize * state.zoom);
+      const dpr = window.devicePixelRatio || 1;
+
+      canvasZoomContainer.style.width = `${zoomedSize}px`;
+      canvasZoomContainer.style.height = `${zoomedSize}px`;
+      canvas.style.width = `${zoomedSize}px`;
+      canvas.style.height = `${zoomedSize}px`;
+
+      canvas.width = zoomedSize * dpr;
+      canvas.height = zoomedSize * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      renderCanvas();
+    }
+
+    /** 포켓몬 도안 선택 시 작은 캔버스 안내 배지 표시 여부 업데이트 */
+    function updatePokemonHintVisibility() {
+      const isPokemon = POKEMON_GUIDES.has(state.activeGuide);
+      if (isPokemon && state.gridSize < 24) {
+        pokemonSizeHint.classList.remove('hidden');
+        pokemonSizeHint.classList.add('flex');
+      } else {
+        pokemonSizeHint.classList.add('hidden');
+        pokemonSizeHint.classList.remove('flex');
+      }
+    }
+
+    /** 현재 캔버스에 그림이 하나라도 그려져 있는지 확인 */
+    function hasAnyDrawing() {
+      return state.pixels.some(color => color !== null);
+    }
+
+    // =========================================================================
+    // 5. 히스토리 (Undo / Redo)
+    // =========================================================================
+    function pushHistory() {
+      // 현재 인덱스 이후의 Redo 기록 제거
+      if (state.historyIndex < state.history.length - 1) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+      }
+      state.history.push(state.pixels.slice());
+      if (state.history.length > state.maxHistory) {
+        state.history.shift();
+      } else {
+        state.historyIndex++;
+      }
+      updateUndoRedoButtons();
+    }
+
+    function undo() {
+      if (state.historyIndex > 0) {
+        state.historyIndex--;
+        state.pixels = state.history[state.historyIndex].slice();
+        updateUndoRedoButtons();
+        renderCanvas();
+      }
+    }
+
+    function redo() {
+      if (state.historyIndex < state.history.length - 1) {
+        state.historyIndex++;
+        state.pixels = state.history[state.historyIndex].slice();
+        updateUndoRedoButtons();
+        renderCanvas();
+      }
+    }
+
+    function updateUndoRedoButtons() {
+      btnUndo.disabled = state.historyIndex <= 0;
+      btnRedo.disabled = state.historyIndex >= state.history.length - 1;
+    }
+
+    // =========================================================================
+    // 6. 캔버스 렌더링 (60fps 최적화)
+    // =========================================================================
+    function renderCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const displaySize = canvas.width / dpr;
+      const n = state.gridSize;
+      const cellSize = displaySize / n;
+
+      // 1) 흰색 배경
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, displaySize, displaySize);
+
+      // 2) 선택형 흐릿한 밑그림 렌더링 (없음이 아닐 때, nearest-neighbor 픽셀 단위)
+      if (state.activeGuide !== 'none' && GUIDE_TEMPLATES[state.activeGuide]) {
+        const template = GUIDE_TEMPLATES[state.activeGuide];
+        const tSize = template.length;
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            const tx = Math.floor((x / n) * tSize);
+            const ty = Math.floor((y / n) * tSize);
+            const ch = template[ty]?.[tx];
+            if (ch && ch !== '.' && GUIDE_RGB_MAP[ch]) {
+              ctx.fillStyle = `rgba(${GUIDE_RGB_MAP[ch]}, ${state.guideOpacity})`;
+              ctx.fillRect(
+                Math.floor(x * cellSize),
+                Math.floor(y * cellSize),
+                Math.ceil(cellSize),
+                Math.ceil(cellSize)
+              );
+            }
+          }
+        }
+      }
+
+      // 3) 학생들이 찍은 픽셀 그리기
+      // 4) 격자선 그리기 (32x32 및 64x64에서는 8칸마다 은은한 보조 기준선 표시)
+      if (state.showGrid) {
+        ctx.strokeStyle = n >= 64 ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.38)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const pos = Math.round(i * cellSize) + 0.5;
+          ctx.moveTo(pos, 0);
+          ctx.lineTo(pos, displaySize);
+          ctx.moveTo(0, pos);
+          ctx.lineTo(displaySize, pos);
+        }
+        ctx.stroke();
+
+        // 32x32 및 64x64 보조 기준선 (8칸마다)
+        if (n >= 32) {
+          ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          for (let i = 8; i < n; i += 8) {
+            const pos = Math.round(i * cellSize) + 0.5;
+            ctx.moveTo(pos, 0);
+            ctx.lineTo(pos, displaySize);
+            ctx.moveTo(0, pos);
+            ctx.lineTo(displaySize, pos);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 5) 좌우 대칭 모드 중앙 점선 표시
+      if (state.mirrorMode) {
+        const centerX = Math.round(displaySize / 2) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(centerX, 0);
+        ctx.lineTo(centerX, displaySize);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6) 마우스/포인터 호버 미리보기 하이라이트
+      if (state.hoverCell && !state.isDrawing) {
+        const { x, y } = state.hoverCell;
+        drawHoverHighlight(x, y, cellSize);
+        if (state.mirrorMode && (state.currentTool === 'pencil' || state.currentTool === 'eraser')) {
+          const mx = n - 1 - x;
+          if (mx !== x) {
+            drawHoverHighlight(mx, y, cellSize);
+          }
+        }
+      }
+    }
+
+    function drawHoverHighlight(x, y, cellSize) {
+      ctx.save();
+      if (state.currentTool === 'pencil') {
+        ctx.fillStyle = state.currentColor;
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = state.currentTool === 'eraser' ? '#f43f5e' : '#0284c7';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 7. 그리기 로직 (연필, 지우개, 채우기, 색 뽑기, 좌우 대칭)
+    // =========================================================================
+    function getCellFromPointerEvent(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor(((e.clientX - rect.left) / rect.width) * state.gridSize);
+      const y = Math.floor(((e.clientY - rect.top) / rect.height) * state.gridSize);
+      if (x < 0 || x >= state.gridSize || y < 0 || y >= state.gridSize) {
+        return null;
+      }
+      return { x, y };
+    }
+
+    function paintSingleCell(x, y, colorValue) {
+      const idx = y * state.gridSize + x;
+      if (state.pixels[idx] !== colorValue) {
+        state.pixels[idx] = colorValue;
+        state.strokeChanged = true;
+      }
+    }
+
+    function applyToolAt(x, y, forceErase = false) {
+      const tool = forceErase ? 'eraser' : state.currentTool;
+
+      if (tool === 'pencil') {
+        paintSingleCell(x, y, state.currentColor);
+        if (state.mirrorMode) {
+          paintSingleCell(state.gridSize - 1 - x, y, state.currentColor);
+        }
+        renderCanvas();
+      } else if (tool === 'eraser') {
+        paintSingleCell(x, y, null);
+        if (state.mirrorMode) {
+          paintSingleCell(state.gridSize - 1 - x, y, null);
+        }
+        renderCanvas();
+      } else if (tool === 'bucket') {
+        floodFill(x, y, state.currentColor);
+        if (state.mirrorMode) {
+          floodFill(state.gridSize - 1 - x, y, state.currentColor);
+        }
+        renderCanvas();
+      } else if (tool === 'eyedropper') {
+        const picked = state.pixels[y * state.gridSize + x];
+        if (picked) {
+          setCurrentColor(picked, false);
+          selectTool('pencil');
+          showToast('색을 뽑았어요! 연필로 바로 그릴 수 있어요 💧');
+        } else {
+          showToast('빈 칸이에요! 색이 칠해진 칸을 눌러보세요.');
+        }
+      }
+    }
+
+    /** 인접한 같은 색 영역을 채우는 Flood Fill 알고리즘 (BFS) */
+    function floodFill(startX, startY, fillColor) {
+      const n = state.gridSize;
+      const targetColor = state.pixels[startY * n + startX];
+      if (targetColor === fillColor) return;
+
+      const queue = [[startX, startY]];
+      const visited = new Uint8Array(n * n);
+
+      while (queue.length > 0) {
+        const [cx, cy] = queue.shift();
+        const idx = cy * n + cx;
+        if (visited[idx]) continue;
+        if (state.pixels[idx] !== targetColor) continue;
+
+        visited[idx] = 1;
+        state.pixels[idx] = fillColor;
+        state.strokeChanged = true;
+
+        if (cx > 0) queue.push([cx - 1, cy]);
+        if (cx < n - 1) queue.push([cx + 1, cy]);
+        if (cy > 0) queue.push([cx, cy - 1]);
+        if (cy < n - 1) queue.push([cx, cy + 1]);
+      }
+    }
+
+    // =========================================================================
+    // 8. 색상 팔레트 & 최근 색상 관리
+    // =========================================================================
+    function initPalette() {
+      paletteGrid.innerHTML = '';
+      PALETTE_COLORS.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = c.name;
+        btn.dataset.hex = c.hex;
+        btn.className = 'color-swatch w-full aspect-square rounded-xl border-2 border-slate-200 shadow-xs cursor-pointer';
+        btn.style.backgroundColor = c.hex;
+        btn.addEventListener('click', () => {
+          setCurrentColor(c.hex, false);
+          if (state.currentTool === 'eraser' || state.currentTool === 'eyedropper') {
+            selectTool('pencil');
+          }
+        });
+        paletteGrid.appendChild(btn);
+      });
+      updatePaletteUI();
+    }
+
+    function setCurrentColor(hex, isCustom = false) {
+      state.currentColor = hex.toLowerCase();
+      activeColorPreview.style.backgroundColor = state.currentColor;
+      customColorPicker.value = state.currentColor;
+
+      if (isCustom) {
+        // 최근 직접 고른 색 목록 업데이트 (최대 6개, 중복 제거)
+        state.recentColors = state.recentColors.filter(c => c !== state.currentColor);
+        state.recentColors.unshift(state.currentColor);
+        if (state.recentColors.length > 6) {
+          state.recentColors.pop();
+        }
+        renderRecentColors();
+      }
+      updatePaletteUI();
+    }
+
+    function updatePaletteUI() {
+      document.querySelectorAll('.color-swatch').forEach(el => {
+        if (el.dataset.hex.toLowerCase() === state.currentColor) {
+          el.classList.add('active');
+        } else {
+          el.classList.remove('active');
+        }
+      });
+    }
+
+    function renderRecentColors() {
+      recentColorsContainer.innerHTML = '';
+      if (state.recentColors.length === 0) {
+        recentColorsContainer.innerHTML = '<span class="text-xs text-slate-400">아직 직접 고른 색이 없어요</span>';
+        return;
+      }
+      state.recentColors.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.hex = hex;
+        btn.className = 'color-swatch w-8 h-8 rounded-lg border-2 border-slate-200 shadow-xs cursor-pointer';
+        btn.style.backgroundColor = hex;
+        btn.addEventListener('click', () => {
+          setCurrentColor(hex, false);
+          if (state.currentTool === 'eraser' || state.currentTool === 'eyedropper') {
+            selectTool('pencil');
+          }
+        });
+        recentColorsContainer.appendChild(btn);
+      });
+      updatePaletteUI();
+    }
+
+    // =========================================================================
+    // 9. 도구 & UI 상태 업데이트
+    // =========================================================================
+    function selectTool(toolName) {
+      state.currentTool = toolName;
+      document.querySelectorAll('[data-tool]').forEach(btn => {
+        const isSelected = btn.dataset.tool === toolName;
+        if (isSelected) {
+          btn.className = 'tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-sky-500 text-white border-sky-600 shadow-sm';
+        } else {
+          btn.className = 'tool-btn flex flex-col items-center justify-center gap-1 p-3 rounded-xl border-2 font-bold text-sm bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+        }
+      });
+    }
+
+    function updateSizeButtons() {
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        const size = Number(btn.dataset.size);
+        if (size === state.gridSize) {
+          btn.className = 'size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-sky-500 bg-sky-500 text-white shadow-sm';
+        } else {
+          btn.className = 'size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 10. 고화질 PNG 내보내기 & 인쇄 기능
+    // =========================================================================
+    function generateHighResDataUrl(includeGrid = false) {
+      const exportSize = 1024;
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = exportSize;
+      offCanvas.height = exportSize;
+      const offCtx = offCanvas.getContext('2d');
+      offCtx.imageSmoothingEnabled = false;
+
+      // 흰색 배경
+      offCtx.fillStyle = '#ffffff';
+      offCtx.fillRect(0, 0, exportSize, exportSize);
+
+      const n = state.gridSize;
+      const cell = exportSize / n;
+
+      // 픽셀 그리기
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const color = state.pixels[y * n + x];
+          if (color) {
+            offCtx.fillStyle = color;
+            offCtx.fillRect(
+              Math.floor(x * cell),
+              Math.floor(y * cell),
+              Math.ceil(cell),
+              Math.ceil(cell)
+            );
+          }
+        }
+      }
+
+      // 옵션: 격자선 포함
+      if (includeGrid) {
+        offCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        offCtx.lineWidth = Math.max(1, Math.round(exportSize / (n * 24)));
+        offCtx.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const pos = Math.round(i * cell);
+          offCtx.moveTo(pos, 0);
+          offCtx.lineTo(pos, exportSize);
+          offCtx.moveTo(0, pos);
+          offCtx.lineTo(exportSize, pos);
+        }
+        offCtx.stroke();
+      }
+
+      return offCanvas.toDataURL('image/png');
+    }
+
+    function exportAsPng() {
+      try {
+        const includeGrid = exportGridCheckbox.checked;
+        const dataUrl = generateHighResDataUrl(includeGrid);
+        const rawTitle = artworkTitleInput.value.trim();
+        const safeFilename = (rawTitle || '나의_픽셀아트').replace(/[\\/:*?"<>|]/g, '_');
+
+        const link = document.createElement('a');
+        link.download = `${safeFilename}.png`;
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        showToast(`"${safeFilename}.png" 이미지가 저장되었어요! 💾`);
+      } catch (err) {
+        showToast('이미지 저장 중 문제가 생겼어요.');
+      }
+    }
+
+    function printArtwork() {
+      const includeGrid = exportGridCheckbox.checked;
+      const dataUrl = generateHighResDataUrl(includeGrid);
+      const titleText = artworkTitleInput.value.trim() || '나의 픽셀아트 작품';
+
+      document.getElementById('printTitle').textContent = titleText;
+      const printImg = document.getElementById('printImage');
+      printImg.onload = () => {
+        window.print();
+      };
+      printImg.src = dataUrl;
+    }
+
+    // =========================================================================
+    // 11. 커스텀 확인 모달 & 토스트 알림
+    // =========================================================================
+    function openModal({ icon, title, message, confirmText, confirmColorClass, onConfirm }) {
+      modalIcon.textContent = icon || '🤔';
+      modalTitle.textContent = title;
+      modalMessage.textContent = message;
+      modalConfirmBtn.textContent = confirmText || '확인';
+      modalConfirmBtn.className = `flex-1 py-2.5 px-4 rounded-xl text-white font-bold text-sm shadow-sm transition ${confirmColorClass || 'bg-rose-500 hover:bg-rose-600'}`;
+      pendingModalAction = onConfirm;
+      modalBackdrop.classList.remove('hidden');
+      modalBackdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.add('hidden');
+      modalBackdrop.classList.remove('flex');
+      pendingModalAction = null;
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-800/90 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-full shadow-lg transition-opacity duration-300';
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 12. 이벤트 바인딩 (마우스, 터치, 키보드)
+    // =========================================================================
+    function bindEvents() {
+      // 캔버스 포인터 이벤트 (마우스 + 터치 + 스타일러스 통합)
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+
+        const cell = getCellFromPointerEvent(e);
+        if (!cell) return;
+
+        state.isDrawing = true;
+        state.strokeChanged = false;
+        state.isRightClickErasing = (e.button === 2);
+
+        applyToolAt(cell.x, cell.y, state.isRightClickErasing);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const cell = getCellFromPointerEvent(e);
+        state.hoverCell = cell;
+
+        if (state.isDrawing && cell) {
+          if (state.currentTool === 'pencil' || state.currentTool === 'eraser' || state.isRightClickErasing) {
+            applyToolAt(cell.x, cell.y, state.isRightClickErasing);
+          }
+        } else {
+          renderCanvas();
+        }
+      });
+
+      const finishStroke = () => {
+        if (state.isDrawing) {
+          state.isDrawing = false;
+          state.isRightClickErasing = false;
+          if (state.strokeChanged) {
+            pushHistory();
+            state.strokeChanged = false;
+          }
+          renderCanvas();
+        }
+      };
+
+      canvas.addEventListener('pointerup', finishStroke);
+      canvas.addEventListener('pointercancel', finishStroke);
+      canvas.addEventListener('pointerleave', () => {
+        state.hoverCell = null;
+        if (!state.isDrawing) renderCanvas();
+      });
+
+      // 우클릭 메뉴 방지 (우클릭 지우개용)
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // 도구 버튼
+      document.querySelectorAll('[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+      });
+
+      // 좌우 대칭 토글
+      btnMirror.addEventListener('click', () => {
+        state.mirrorMode = !state.mirrorMode;
+        if (state.mirrorMode) {
+          btnMirror.className = 'tool-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 border-purple-400 bg-purple-50 hover:bg-purple-100 font-bold text-sm text-purple-800';
+          mirrorBadge.className = 'text-xs px-2 py-0.5 rounded-full bg-purple-500 text-white';
+          mirrorBadge.textContent = '켜짐';
+          showToast('좌우 대칭 모드가 켜졌어요! 🦋');
+        } else {
+          btnMirror.className = 'tool-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-purple-50 font-bold text-sm text-slate-700';
+          mirrorBadge.className = 'text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+          mirrorBadge.textContent = '꺼짐';
+        }
+        renderCanvas();
+      });
+
+      // 격자선 토글
+      btnToggleGrid.addEventListener('click', () => {
+        state.showGrid = !state.showGrid;
+        if (state.showGrid) {
+          btnToggleGrid.className = 'tool-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 border-sky-200 bg-sky-50 hover:bg-sky-100 font-bold text-sm text-sky-800';
+          gridBadge.className = 'text-xs px-2 py-0.5 rounded-full bg-sky-500 text-white';
+          gridBadge.textContent = '켜짐';
+        } else {
+          btnToggleGrid.className = 'tool-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-sm text-slate-700';
+          gridBadge.className = 'text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+          gridBadge.textContent = '꺼짐';
+        }
+        renderCanvas();
+      });
+
+      // Undo / Redo
+      btnUndo.addEventListener('click', undo);
+      btnRedo.addEventListener('click', redo);
+
+      // 전체 지우기
+      btnClear.addEventListener('click', () => {
+        if (!hasAnyDrawing()) {
+          showToast('이미 깨끗한 도화지예요! ✨');
+          return;
+        }
+        openModal({
+          icon: '🧹',
+          title: '정말 모두 지울까요?',
+          message: '지금까지 그린 그림이 모두 지워져요. (지운 뒤에도 되돌리기 버튼으로 살릴 수 있어요!)',
+          confirmText: '모두 지우기',
+          confirmColorClass: 'bg-rose-500 hover:bg-rose-600',
+          onConfirm: () => {
+            state.pixels.fill(null);
+            pushHistory();
+            renderCanvas();
+            showToast('도화지를 깨끗하게 지웠어요! ✨');
+          }
+        });
+      });
+
+      // 격자 크기 변경
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const newSize = Number(btn.dataset.size);
+          changeGridSizeWithConfirm(newSize);
+        });
+      });
+
+      // 확대/축소 버튼 (100%, 150%, 200%)
+      document.querySelectorAll('.zoom-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.zoom = Number(btn.dataset.zoom);
+          document.querySelectorAll('.zoom-btn').forEach(b => {
+            if (Number(b.dataset.zoom) === state.zoom) {
+              b.className = 'zoom-btn px-2 py-1 rounded-lg text-xs font-bold bg-sky-500 text-white shadow-xs';
+            } else {
+              b.className = 'zoom-btn px-2 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white';
+            }
+          });
+          resizeCanvas();
+          if (state.zoom > 1) {
+            showToast(`${Math.round(state.zoom * 100)}%로 확대했어요! 스크롤해서 이동할 수 있어요 🔍`);
+          }
+        });
+      });
+
+      // 선택형 흐릿한 밑그림 변경
+      guideSelect.addEventListener('change', (e) => {
+        state.activeGuide = e.target.value;
+        if (state.activeGuide === 'none') {
+          guideOpacityGroup.classList.add('hidden');
+          guideOpacityGroup.classList.remove('flex');
+          showToast('밑그림을 끄고 자유 도안으로 바꿨어요!');
+        } else {
+          guideOpacityGroup.classList.remove('hidden');
+          guideOpacityGroup.classList.add('flex');
+          if (POKEMON_GUIDES.has(state.activeGuide)) {
+            showToast('포켓몬 밑그림이 나타났어요! 예쁘게 따라 그려보세요 ⚡');
+          } else {
+            showToast('흐릿한 밑그림이 나타났어요! 따라 그려보세요 🎨');
+          }
+        }
+        updatePokemonHintVisibility();
+        renderCanvas();
+      });
+
+      // 밑그림 진하기 조절
+      document.querySelectorAll('.opacity-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.guideOpacity = Number(btn.dataset.opacity);
+          document.querySelectorAll('.opacity-btn').forEach(b => {
+            if (Number(b.dataset.opacity) === state.guideOpacity) {
+              b.className = 'opacity-btn px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-500 text-white shadow-xs';
+            } else {
+              b.className = 'opacity-btn px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-600 hover:bg-white';
+            }
+          });
+          renderCanvas();
+        });
+      });
+
+      // 포켓몬 도안 원클릭 32x32 맞추기 버튼
+      btnFitPokemonSize.addEventListener('click', () => {
+        changeGridSizeWithConfirm(32);
+      });
+
+      // 직접 색 고르기
+      customColorPicker.addEventListener('input', (e) => {
+        setCurrentColor(e.target.value, false);
+        if (state.currentTool === 'eraser' || state.currentTool === 'eyedropper') {
+          selectTool('pencil');
+        }
+      });
+      customColorPicker.addEventListener('change', (e) => {
+        setCurrentColor(e.target.value, true);
+      });
+
+      // 저장 및 인쇄
+      btnExportPng.addEventListener('click', exportAsPng);
+      btnPrint.addEventListener('click', printArtwork);
+
+      // 모달 버튼
+      modalCancelBtn.addEventListener('click', closeModal);
+      modalConfirmBtn.addEventListener('click', () => {
+        if (typeof pendingModalAction === 'function') {
+          pendingModalAction();
+        }
+        closeModal();
+      });
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      // 키보드 단축키 (Ctrl+Z, Ctrl+Y)
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement === artworkTitleInput) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+        }
+      });
+
+      // 화면 크기 변경 시 캔버스 반응형 리사이즈
+      window.addEventListener('resize', resizeCanvas);
+    }
+
+    /** 그림이 있을 때 확인 모달을 거쳐 안전하게 칸 크기 변경 */
+    function changeGridSizeWithConfirm(newSize) {
+      if (newSize === state.gridSize) return;
+
+      if (hasAnyDrawing()) {
+        openModal({
+          icon: '📐',
+          title: `${newSize}×${newSize} 크기로 바꿀까요?`,
+          message: '칸 크기를 바꾸면 지금 그린 그림이 초기화돼요. 새 도화지로 시작할까요?',
+          confirmText: '크기 바꾸기',
+          confirmColorClass: 'bg-sky-500 hover:bg-sky-600',
+          onConfirm: () => {
+            resetGrid(newSize, true);
+            showToast(`${newSize}×${newSize} 자유 도안으로 바뀌었어요!`);
+          }
+        });
+      } else {
+        resetGrid(newSize, true);
+        showToast(`${newSize}×${newSize} 자유 도안으로 바뀌었어요!`);
+      }
+    }
+
+    // 앱 시작
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
